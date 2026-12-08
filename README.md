@@ -1,0 +1,112 @@
+# Flood Watch for the Pimoroni Presto
+
+A desk display of the UK flood and weather picture for the
+[Pimoroni Presto](https://shop.pimoroni.com/products/presto) (480x480, MicroPython).
+It reads [floodforecast.co.uk](https://floodforecast.co.uk), which does the wording,
+ranking and picture sizing, so the device only draws.
+
+**This is not a warning service.** Data can be late, wrong or missing. For decisions
+about safety, use the official warnings from the Met Office, Environment Agency,
+Natural Resources Wales and SEPA.
+
+## What it shows
+
+The home screen is a rain radar loop with Met Office warning counts, flood warning
+counts and the Flood Guidance Statement (FGS). Tap or swipe for the other pages:
+Weather now, Rain gauges, Overview, Flood warnings, Outlook, Briefing, Rivers,
+Rainfall, Thresholds, Forecast and Settings. Tap the left third to go back, or the
+top bar to go home.
+
+The rear lights show the colour of the most serious warning in force, and flash
+when a new warning arrives or one is raised.
+
+## Install
+
+You need a Presto running Pimoroni's MicroPython firmware (developed on MicroPython
+1.26), a USB cable and a Wi-Fi network.
+
+### 1. Copy the app
+
+With [Thonny](https://thonny.org): open `presto/flood_display.py` and save it to the
+board as `flood_display.py`.
+
+Or with `mpremote`:
+
+```
+mpremote cp presto/flood_display.py :flood_display.py
+```
+
+### 2. Set up Wi-Fi
+
+On Windows, close Thonny and run this, changing `COM3` to your board's port:
+
+```
+powershell -ExecutionPolicy Bypass -File presto\set_wifi.ps1 -Port COM3
+```
+
+On other systems, create `secrets.py` on the board:
+
+```python
+WIFI_SSID = "your network name"
+WIFI_PASSWORD = "your password"
+```
+
+Then reset the board and choose Flood Watch from the launcher.
+
+## Start at power-up (optional)
+
+Run `presto/autostart_setup.py` once on the board:
+
+```
+mpremote run presto/autostart_setup.py
+```
+
+It adds a few lines to the stock launcher and keeps the original as
+`/main_original.py`. To get the menu once, use **Open launcher** on the Settings
+page. To turn autostart off, delete `/autostart.txt`.
+
+## Update
+
+The app restarts the board if it stops for a few seconds, which can interrupt a
+copy. On Windows, this script handles that:
+
+```
+powershell -ExecutionPolicy Bypass -File presto\update_board.ps1 -Port COM3
+```
+
+## Troubleshooting
+
+- **"Wi-Fi: no connection"**: check the name and password in `secrets.py`. The
+  Presto joins 2.4 GHz networks only.
+- **The script cannot open the port**: close Thonny or anything else using it, and
+  check the port number in Device Manager.
+- **The board does not answer**: unplug it, plug it back in and try again.
+- **The time at the top says "late"**: the data is old. Check the Wi-Fi and that
+  floodforecast.co.uk is up.
+
+## Security
+
+- Your Wi-Fi password is stored only on the board, in `secrets.py`, as plain text.
+- The board's software does not check HTTPS certificates, so someone who controls
+  your network could show false data on the display.
+
+## Data credits
+
+Served by floodforecast.co.uk, using:
+
+- Met Office warnings, Crown copyright, Open Government Licence v3.0
+- Met Office radar and model data, British Crown copyright, CC BY-SA 4.0
+- Modified EUMETSAT Meteosat imagery
+- ECMWF forecast data
+- Environment Agency data, Open Government Licence
+- Natural Resources Wales information, (c) Natural Resources Wales and Database Right
+- SEPA data, (c) Scottish Environment Protection Agency, Open Government Licence
+- The Flood Guidance Statement from the Flood Forecasting Centre
+
+The feed is provided as is and may change or stop. It is updated more often than
+this repository.
+
+## Licence
+
+The code is under the MIT licence (see `LICENSE`). The data is not: it stays under
+its providers' terms.

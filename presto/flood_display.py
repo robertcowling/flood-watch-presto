@@ -480,6 +480,11 @@ def read_body(r):
 def get(path):
     """GET path from the first feed that answers: (status, body) or None."""
     global last_error
+    # With no network a request blocks past the watchdog, whatever its timeout,
+    # and the board restarts.
+    if not wifi_ok():
+        last_error = "Wi-Fi: no connection"
+        return None
     import requests
     for base in FEED_URLS:
         r = None

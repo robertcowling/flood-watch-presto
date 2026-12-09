@@ -11,8 +11,9 @@ Natural Resources Wales and SEPA.
 
 ## What it shows
 
-The home screen is a rain radar loop with Met Office warning counts, flood warning
-counts and the Flood Guidance Statement (FGS). Tap or swipe for the other pages:
+The home screen is a rain radar loop. Down the left are the flood warning counts,
+the Flood Guidance Statement (FGS) and the highest Met Office weather warning in
+force (NSWWS). Tap or swipe for the other pages:
 Weather now, Rain gauges, Overview, Flood warnings, Outlook, Briefing, Rivers,
 Rainfall, Thresholds, Forecast and Settings. Tap the left third to go back, or the
 top bar to go home.

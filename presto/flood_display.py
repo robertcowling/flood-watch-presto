@@ -7,8 +7,8 @@
 # site's repo), which does the wording, ranking and image sizing, so this file
 # only draws.
 #
-# Home is the radar loop: Met Office and flood warning counts and the FGS
-# bottom left (tap for more) and the settings button bottom right. Anywhere
+# Home is the radar loop: flood warning counts, the FGS and the highest Met
+# Office warning bottom left (tap for more), settings bottom right. Anywhere
 # else, tap or swipe to go through the pages: Weather now, Rain gauges,
 # Overview, Flood warnings, Outlook, Briefing, Rivers, Rainfall, Thresholds,
 # Forecast, Settings.
@@ -847,20 +847,25 @@ GEAR = (W - M - BTN_R, H - M - BTN_R)
 panel_open = False          # the radar's status panel starts folded
 
 
-SB_X = 6                    # the warning chips sit hard left, clear of England
+SB_X = 4                    # the warning chips sit hard left, clear of England
 
 
-SB_FCY = H - 6 - 13         # the flood chips' centre line (bottom row)
-SB_MCY = SB_FCY - 30        # the Met Office chips' and the "FGS" label's
-SB_HY = SB_MCY - 25         # the "Warnings" heading's
+# The chips' centre lines, top to bottom: the flood warnings (SB_FCY is the
+# first of three, SB_STEP apart), FGS, NSWWS. Each group has its header SB_UP
+# above it.
+SB_NCY = H - 16
+SB_GCY = SB_NCY - 42
+SB_STEP = 24
+SB_FCY = SB_GCY - 42 - 2 * SB_STEP
+SB_UP = 19
 
 
 def status_box():
-    """The radar status box (also its tap area): the "Warnings" heading over
-    the chips folded; open, weather warnings and flood risk above them too."""
-    top = SB_HY - 80 if panel_open else SB_HY - 12
-    pw = 214 if panel_open else 190
-    return (SB_X - 4 if panel_open else SB_X, top, pw, H - top)
+    """The radar status box (also its tap area): a header over each chip
+    folded; open, weather warnings and flood risk in words above them too."""
+    top = SB_FCY - SB_UP - (80 if panel_open else 12)
+    pw = 214 if panel_open else 96
+    return (0 if panel_open else SB_X, top, pw, H - top)
 
 
 def page_radar():
@@ -906,49 +911,53 @@ def page_radar():
     if radar_loading and radar_frames:
         outlined(radar_loading, W - M - 2, M + 96, 14, align=2)
 
-    # What is in force, bottom left, under a "Warnings" heading floating on
-    # the map: Met Office weather warnings (yellow, amber, red: pills) over the
-    # flood warning counts (severe, warning, alert: squarer chips), and the
-    # flood risk chip with "FGS" above it. Kept below Ireland's south coast
-    # (checked against the coastline at zoom 1). A tap opens a panel adding
-    # both in words.
+    # What is in force, down the bottom left, each under its own header
+    # floating on the map: the flood warning counts (severe, warning, alert,
+    # one above another),
+    # the flood risk (FGS) and the highest Met Office weather warning (NSWWS).
+    # Kept narrow to stay off Ireland. A tap opens a panel adding the weather
+    # warnings and risk in words.
     if data:
         px, py, pw, ph = status_box()
         x0 = SB_X + (6 if panel_open else 0)
         if panel_open:
             rect(px, py, pw, ph, NAVY, 14)
-            text_mid("Warnings", x0, SB_HY, 14, PALE)
-        else:
-            outlined("Warnings", x0 + 2, SB_HY, 14)
         met = data.get("met") or []
         mc = data.get("met_c") or {}
-        rows = ((SB_MCY, (("yellow", MET["yellow"], INK), ("amber", MET["amber"], INK), ("red", MET["red"], WHITE)),
-                 [mc.get(c, len([m for m in met if m["c"] == c])) for c in ("yellow", "amber", "red")], 13),
-                (SB_FCY, [(k, SEV[k], SEV_INK[k]) for k in ("severe", "warning", "alert")],
-                 [data["floods"][k] for k in ("severe", "warning", "alert")], 8))
-        for cy, chips, counts, r in rows:
-            cx = x0
-            for (_k, fill, ink), n in zip(chips, counts):
-                if not panel_open:
-                    rect(cx - 1, cy - 14, 36, 28, EDGE_DARK, r + 1)
-                rect(cx, cy - 13, 34, 26, fill, r)
-                text_mid(str(n), cx + 17, cy, 16, ink, 1)
-                cx += 38
+        high = None
+        for c in ("red", "amber", "yellow"):
+            if mc.get(c) or any(m["c"] == c for m in met):
+                high = c
+                break
         g = data.get("fgs")
         peak = max([dd["r"] for dd in g["days"]] or [g["r"]]) if g else None
-        fx = x0 + 118
-        if peak is not None:
-            if not panel_open:
-                rect(fx - 1, SB_FCY - 14, 44, 28, EDGE_DARK, 9)
-            rect(fx, SB_FCY - 13, 42, 26, FGS[peak], 8)
-            text_mid(FGS_SHORT[peak], fx + 21, SB_FCY, 16, FGS_INK[peak], 1)
+
+        def head_(s, cy):
             if panel_open:
-                text_mid("FGS", fx + 21, SB_MCY, 14, PALE, 1)
+                text_mid(s, x0 + 1, cy - SB_UP, 14, PALE)
             else:
-                outlined("FGS", fx + 21, SB_MCY, 14, align=1)
+                outlined(s, x0 + 1, cy - SB_UP, 14)
+
+        def chip_(cx, cy, w, fill, ink, s, r=6):
+            if not panel_open:
+                rect(cx - 1, cy - 12, w + 2, 24, EDGE_DARK, r + 1)
+            rect(cx, cy - 11, w, 22, fill, r)
+            text_mid(s, cx + w // 2, cy, 15, ink, 1)
+
+        head_("Warnings", SB_FCY)
+        for i, k in enumerate(("severe", "warning", "alert")):
+            chip_(x0, SB_FCY + SB_STEP * i, 30, SEV[k], SEV_INK[k], str(data["floods"][k]))
+        if peak is not None:
+            head_("FGS", SB_GCY)
+            chip_(x0, SB_GCY, 30, FGS[peak], FGS_INK[peak], FGS_SHORT[peak], 7)
+        head_("NSWWS", SB_NCY)
+        if high:
+            chip_(x0, SB_NCY, 50, MET[high], WHITE if high == "red" else INK, high[0].upper() + high[1:], 11)
+        else:
+            chip_(x0, SB_NCY, 50, PALE, INK, "None", 11)
         if panel_open:
             arrow(px + pw - 16, py + 18, 6, False, PALE)
-            wy, ry_ = SB_HY - 30, SB_HY - 60
+            wy, ry_ = SB_FCY - SB_UP - 30, SB_FCY - SB_UP - 60
             text_mid("Weather", x0, wy, 14, PALE)
             if met:
                 top = met[0]["c"]
@@ -963,9 +972,6 @@ def page_radar():
                 text_mid(FGS_NAME[peak], x0 + 104, ry_, 17, WHITE)
             else:
                 text_mid("-", x0 + 80, ry_, 17, WHITE)
-        else:
-            arrow(x0 + 172, SB_MCY, 8, True, EDGE_DARK)
-            arrow(x0 + 172, SB_MCY, 6, True, WHITE)
 
     # The settings button.
     circle(GEAR[0], GEAR[1], BTN_R, NAVY)

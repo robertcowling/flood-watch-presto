@@ -1,10 +1,11 @@
 """Write an Alright Fonts (.af) file, the format PicoVector reads, from a TTF.
 
-A re-implementation of lowfatcode/alright-fonts' encoder (afinate) following its
-documented format: header "af!?", glyph count (>H), flags (>H); then per glyph
-codepoint (>H), bbox x, y (b), w, h (B), advance (B), contour bytes (>H); then
-per glyph its contours: point count (>H) then x, y (b) per point, ending with a
-zero count. Coordinates are font units scaled so the largest bbox extent is 127.
+A re-implementation of Pimoroni PicoVector's Alright Fonts encoder
+(alright-fonts.h): 12-byte header "af!?", flags (>H), glyph count (>H),
+path count (>H), point count (>H); then 8-byte glyph entries (codepoint >H,
+bbox x, y >bb, w, h >BB, advance >B, path count >B); then flat path point counts
+(>B, or >H with FLAG_16BIT_POINT_COUNT); then flat x, y points (>bb).
+Coordinates are font units scaled so the largest bbox extent is 127.
 
     python3 make_af.py FONT.ttf OUT.af [--match REF.ttf]
 
@@ -22,8 +23,6 @@ Licence (Outfit-OFL.txt).
 """
 import struct
 import sys
-
-import freetype
 
 CHARS = [c for c in range(32, 127)]
 QUALITY = 5          # the "medium" quality: area below which a point is dropped
@@ -120,21 +119,29 @@ def glyph(face, cp, k):
 
 
 def pack(glyphs):
-    head = b'af!?' + struct.pack('>HH', len(glyphs), 0)
-    dic, body = b'', b''
+    """Pack glyphs into Pimoroni PicoVector's Alright Fonts (.af) layout."""
+    max_pts = max((len(c) for g in glyphs for c in g['contours']), default=0)
+    flags = 1 if max_pts > 255 else 0
+    path_count = sum(len(g['contours']) for g in glyphs)
+    point_count = sum(len(c) for g in glyphs for c in g['contours'])
+    head = b'af!?' + struct.pack('>HHHH', flags, len(glyphs), path_count, point_count)
+    dic = bytearray()
+    paths = bytearray()
+    pts = bytearray()
+    p_fmt = '>H' if flags else '>B'
     for g in glyphs:
-        c = b''
+        assert len(g['contours']) <= 255, 'too many contours in %r' % g['cp']
+        assert 0 <= g['adv'] <= 127, 'advance overflows int8_t in %r' % g['cp']
+        dic += struct.pack('>HbbBBBB', g['cp'], g['x'], g['y'], g['w'], g['h'], g['adv'], len(g['contours']))
         for contour in g['contours']:
-            c += struct.pack('>H', len(contour))
+            paths += struct.pack(p_fmt, len(contour))
             for x, y in contour:
-                c += struct.pack('>bb', max(-128, min(127, x)), max(-128, min(127, y)))
-        c += struct.pack('>H', 0)
-        dic += struct.pack('>HbbBBBH', g['cp'], g['x'], g['y'], g['w'], g['h'], g['adv'], len(c))
-        body += c
-    return head + dic + body
+                pts += struct.pack('>bb', max(-128, min(127, x)), max(-128, min(127, y)))
+    return bytes(head + dic + paths + pts)
 
 
 def main():
+    import freetype
     src, out = sys.argv[1], sys.argv[2]
     face = freetype.Face(src)
     k = face_scale(face)

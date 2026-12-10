@@ -14,28 +14,34 @@ Natural Resources Wales and SEPA.
 The home screen is a rain radar loop. Down the left are the flood warning counts,
 the Flood Guidance Statement (FGS) and the highest Met Office weather warning in
 force (NSWWS). Tap or swipe for the other pages:
-Weather now, Rain gauges, Flood warnings (a map of every warning in force),
-Outlook, Briefing, Rivers, Rainfall, Thresholds, Forecast (four days of forecast
+Weather now, Rain gauges, Thresholds, Flood warnings (a map of every warning in force),
+Outlook, Briefing, Rivers, Radar accum, Forecast (three days of forecast
 rain: UKV for the first two, ECMWF after) and Settings. Tap the left third to go back, or the
 top bar to go home.
 
 The rear lights glow steadily in the colour of the most serious warning in force,
 and flash only when a new warning arrives or one is raised.
 
+Page headers are set in [Outfit](https://github.com/Outfitio/Outfit-Fonts), from
+`Outfit-Medium.af` on the board (SIL Open Font Licence, see `presto/Outfit-OFL.txt`),
+with body text in the firmware's own Roboto.
+
 ## Install
 
 You need a Presto running Pimoroni's MicroPython firmware (developed on MicroPython
 1.26), a USB cable and a Wi-Fi network.
 
-### 1. Copy the app
+### 1. Copy the app and its header font
 
 With [Thonny](https://thonny.org): open `presto/flood_display.py` and save it to the
-board as `flood_display.py`.
+board as `flood_display.py`, then upload `presto/Outfit-Medium.af` to the board's
+root (View, Files, right-click, Upload to /).
 
 Or with `mpremote`:
 
 ```
 mpremote cp presto/flood_display.py :flood_display.py
+mpremote cp presto/Outfit-Medium.af :Outfit-Medium.af
 ```
 
 ### 2. Set up Wi-Fi
@@ -75,6 +81,8 @@ copy. On Windows, this script handles that:
 ```
 powershell -ExecutionPolicy Bypass -File presto\update_board.ps1 -Port COM3
 ```
+
+It copies `flood_display.py` and `Outfit-Medium.af` by default.
 
 ## Troubleshooting
 

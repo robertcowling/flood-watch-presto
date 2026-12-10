@@ -1,4 +1,4 @@
-# Copies the Flood Watch app (or other files) onto the Presto over USB.
+# Copies the Flood Watch app and its header font (or other files) onto the Presto over USB.
 #
 #   powershell -ExecutionPolicy Bypass -File presto\update_board.ps1
 #   powershell -ExecutionPolicy Bypass -File presto\update_board.ps1 -Files presto\flood_display.py,presto\autostart_setup.py
@@ -8,7 +8,7 @@
 # restarts it (the app then starts without the watchdog), copies the files,
 # then removes /nowdt and restarts again.
 param(
-    [string[]]$Files = @("$PSScriptRoot\flood_display.py"),
+    [string[]]$Files = @("$PSScriptRoot\flood_display.py", "$PSScriptRoot\Outfit-Medium.af"),
     [string]$Port = 'COM3'
 )
 $ErrorActionPreference = 'Stop'

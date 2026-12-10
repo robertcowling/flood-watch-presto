@@ -958,17 +958,17 @@ GEAR = (W - M - BTN_R, H - M - BTN_R)
 panel_open = False          # the radar's status panel starts folded
 
 
-SB_X = 4                    # the warning chips sit hard left, clear of England
+SB_X = 10                   # the warning chips sit clear of edge and England
 
 
 # The chips' centre lines, top to bottom: the flood warnings (SB_FCY is the
 # first of three, SB_STEP apart), FGS, NSWWS. Each group has its header SB_UP
 # above it.
-SB_NCY = H - 17
-SB_GCY = SB_NCY - 48
-SB_STEP = 29
-SB_FCY = SB_GCY - 48 - 2 * SB_STEP
-SB_UP = 21
+SB_NCY = H - 23
+SB_GCY = SB_NCY - 53
+SB_STEP = 31
+SB_FCY = SB_GCY - 53 - 2 * SB_STEP
+SB_UP = 23
 
 
 def status_box():

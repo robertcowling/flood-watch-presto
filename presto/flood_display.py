@@ -1718,7 +1718,7 @@ def message(title, lines):
     display.set_pen(pen(SEA))
     display.clear()
     rect(0, 0, W, 62, NAVY)
-    text_mid("Flood Watch", M + 4, 31, 26, WHITE)
+    text_mid("Bert's little weather screen", M + 4, 31, 26, WHITE)
     card(M, 140, CW, 200)
     text_mid(title, W // 2, 186, 24, INK, 1)
     for i, ln in enumerate(lines):
@@ -1912,7 +1912,7 @@ draw_ms = [200, 470]         # radar step draw time: decoded frame, frame from J
 def run():
     global page, radar_idx, obs_param, content_rev
     backlight(force=True)
-    message("Flood Watch", ["Starting up"])
+    message("Starting up", ["Getting the latest weather"])
     fetch()
     fetch_radar(show=True)
     fetch_rivers()

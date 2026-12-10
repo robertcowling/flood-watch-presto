@@ -930,7 +930,7 @@ def bell(cx, cy, r, col, edge=None):
 
 
 BELL_ON = 0xF5A300            # amber for any crossing not yet seen (user choice: never red)
-LOOP_BAR = 0xF08C00           # the radar loop's progress bar (user choice: orange)
+LOOP_BAR = WHITE              # the radar loop's progress bar (user choice: white)
 
 
 def bell_colour():
@@ -1016,7 +1016,7 @@ def page_radar():
         bw = 160
         bx = W - M - bw
         rect(bx - 1, M + 64, bw + 2, 7, EDGE_DARK, 3)
-        rect(bx, M + 65, bw, 5, 0x5A6B85, 2)
+        rect(bx, M + 65, bw, 5, 0x343A40, 2)
         rect(bx, M + 65, max(6, bw * (radar_idx + 1) // n), 5, LOOP_BAR, 2)
 
     if radar_loading and radar_frames:

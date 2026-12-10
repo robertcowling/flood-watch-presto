@@ -21,9 +21,6 @@
 # force, and flash for 30 seconds only when a new warning arrives (or one is
 # raised), with a banner on screen saying what it is.
 #
-# Text is set in Outfit, the site's font, from Outfit-Medium.af on the board
-# (Roboto, the firmware's own, if the file is missing).
-#
 # Settings (brightness, night dimming, loop speed and length, map, lights,
 # what happens when idle) are changed on the Settings page and saved on the
 # board in flood_watch.json. An optional presto_config.py can set FEED_URLS,
@@ -84,10 +81,7 @@ W, H = display.get_bounds()
 vec = PicoVector(display)
 vec.set_antialiasing(ANTIALIAS_BEST)
 vec.set_transform(Transform())
-try:
-    vec.set_font("Outfit-Medium.af", 20)            # the site's font (user request)
-except Exception:
-    vec.set_font("Roboto-Medium-With-Material-Symbols.af", 20)
+vec.set_font("Roboto-Medium-With-Material-Symbols.af", 20)
 vec.set_font_letter_spacing(100)
 vec.set_font_word_spacing(100)
 jpeg = jpegdec.JPEG(display)

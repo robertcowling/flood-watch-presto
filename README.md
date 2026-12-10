@@ -22,26 +22,20 @@ top bar to go home.
 The rear lights glow steadily in the colour of the most serious warning in force,
 and flash only when a new warning arrives or one is raised.
 
-Text is set in [Outfit](https://github.com/Outfitio/Outfit-Fonts), from
-`Outfit-Medium.af` on the board (SIL Open Font Licence, see `presto/Outfit-OFL.txt`).
-Without that file the app uses the firmware's own Roboto.
-
 ## Install
 
 You need a Presto running Pimoroni's MicroPython firmware (developed on MicroPython
 1.26), a USB cable and a Wi-Fi network.
 
-### 1. Copy the app and its font
+### 1. Copy the app
 
 With [Thonny](https://thonny.org): open `presto/flood_display.py` and save it to the
-board as `flood_display.py`, then upload `presto/Outfit-Medium.af` to the board's
-root (View, Files, right-click, Upload to /).
+board as `flood_display.py`.
 
 Or with `mpremote`:
 
 ```
 mpremote cp presto/flood_display.py :flood_display.py
-mpremote cp presto/Outfit-Medium.af :Outfit-Medium.af
 ```
 
 ### 2. Set up Wi-Fi
@@ -81,13 +75,6 @@ copy. On Windows, this script handles that:
 ```
 powershell -ExecutionPolicy Bypass -File presto\update_board.ps1 -Port COM3
 ```
-
-It copies `flood_display.py` and `Outfit-Medium.af` by default.
-
-## The font file
-
-`presto/make_af.py` writes the Alright Fonts (`.af`) file PicoVector reads, from a
-TTF (it needs `freetype-py`). See its header for how `Outfit-Medium.af` was made.
 
 ## Troubleshooting
 

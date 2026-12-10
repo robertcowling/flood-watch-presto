@@ -10,16 +10,19 @@
 # Home is the radar loop: flood warning counts, the FGS and the highest Met
 # Office warning bottom left (tap for more), settings bottom right. Anywhere
 # else, tap or swipe to go through the pages: Weather now, Rain gauges,
-# Overview, Flood warnings, Outlook, Briefing, Rivers, Rainfall, Thresholds,
-# Forecast, Settings.
+# Flood warnings (a map of what is in force), Outlook, Briefing, Rivers,
+# Rainfall, Thresholds, Forecast (four days of forecast rain), Settings.
 # A tap on the left third goes back; a tap on the top bar goes home.
 #
 # Built for speed: radar frames are decoded once and copied in, pages already
 # drawn are kept, and downloads wait until nobody is touching the screen.
 #
-# The rear LEDs glow in the colour of the most serious warning in force, and
-# flash for 30 seconds when a new warning arrives (or one is raised), with a
-# banner on screen saying what it is.
+# The rear LEDs glow steadily in the colour of the most serious warning in
+# force, and flash for 30 seconds only when a new warning arrives (or one is
+# raised), with a banner on screen saying what it is.
+#
+# Text is set in Outfit, the site's font, from Outfit-Medium.af on the board
+# (Roboto, the firmware's own, if the file is missing).
 #
 # Settings (brightness, night dimming, loop speed and length, map, lights,
 # what happens when idle) are changed on the Settings page and saved on the
@@ -81,7 +84,10 @@ W, H = display.get_bounds()
 vec = PicoVector(display)
 vec.set_antialiasing(ANTIALIAS_BEST)
 vec.set_transform(Transform())
-vec.set_font("Roboto-Medium-With-Material-Symbols.af", 20)
+try:
+    vec.set_font("Outfit-Medium.af", 20)            # the site's font (user request)
+except Exception:
+    vec.set_font("Roboto-Medium-With-Material-Symbols.af", 20)
 vec.set_font_letter_spacing(100)
 vec.set_font_word_spacing(100)
 jpeg = jpegdec.JPEG(display)
@@ -164,7 +170,7 @@ LED_RGB = {"heavy": (255, 110, 0), "extreme": (255, 0, 0),
            "yellow": (255, 170, 0), "alert": (255, 130, 0), "amber": (255, 70, 0),
            "warning": (255, 0, 0), "red": (255, 0, 0), "severe": (255, 0, 40)}
 
-PAGES = ("Radar", "Weather now", "Rain gauges", "Overview", "Flood warnings", "Outlook", "Briefing", "Next two days", "Rivers",
+PAGES = ("Radar", "Weather now", "Rain gauges", "Flood warnings", "Outlook", "Briefing", "Next two days", "Rivers",
          "Rainfall", "Thresholds", "Forecast",
          "Settings")
 P_RADAR, P_SETTINGS = 0, len(PAGES) - 1
@@ -294,6 +300,74 @@ def rect(x, y, w, h, col, r=0):
         display.rectangle(int(x), int(y), int(w), int(h))
 
 
+# See-through chips over the radar (user request): blended into the drawing
+# buffer directly (RGB565, big-endian) by a viper routine, ~1 ms a chip.
+# Compiled with exec so a firmware without the viper emitter only loses the
+# see-through look (the chips are drawn solid) rather than the whole app.
+_blend_v = None
+try:
+    import micropython      # noqa: F401  (the decorator below needs it)
+    exec("""
+@micropython.viper
+def _blend_v(buf, prm, ins):
+    p = ptr16(buf)
+    c = ptr32(prm)
+    q = ptr8(ins)
+    x0 = c[0]
+    y0 = c[1]
+    w = c[2]
+    h = c[3]
+    cr = c[4]
+    cg = c[5]
+    cb = c[6]
+    a = c[7]
+    st = c[8]
+    ia = 256 - a
+    yy = 0
+    while yy < h:
+        k = int(q[yy])
+        i = (y0 + yy) * st + x0 + k
+        e = (y0 + yy) * st + x0 + w - k
+        while i < e:
+            v = int(p[i])
+            v = ((v & 0xFF) << 8) | ((v >> 8) & 0xFF)
+            pr = (((v >> 11) & 31) * ia + cr * a) >> 8
+            pg = (((v >> 5) & 63) * ia + cg * a) >> 8
+            pb = ((v & 31) * ia + cb * a) >> 8
+            v = (pr << 11) | (pg << 5) | pb
+            p[i] = ((v & 0xFF) << 8) | ((v >> 8) & 0xFF)
+            i += 1
+        yy += 1
+""")
+except Exception as e:
+    print("no see-through chips:", e)
+    _blend_v = None
+
+_insets = {}
+
+
+def glass(x, y, w, h, col, alpha, r=0):
+    """A rounded rectangle laid over what is drawn, alpha 0-1 (solid without
+    the viper routine)."""
+    x, y, w, h = int(x), int(y), int(w), int(h)
+    if not _blend_v or x < 0 or y < 0 or x + w > W or y + h > H or w <= 0 or h <= 0:
+        rect(x, y, w, h, col, r)
+        return
+    ins = _insets.get((h, r))
+    if ins is None:
+        ins = bytearray(h)
+        for j in range(h):
+            d = min(j, h - 1 - j)
+            if d < r:
+                dy = r - d - 0.5
+                ins[j] = max(0, int(r - math.sqrt(max(0, r * r - dy * dy)) + 0.5))
+        _insets[(h, r)] = ins
+    import array
+    prm = array.array("i", (x, y, w, h, (col >> 19) & 31, (col >> 10) & 63, (col >> 3) & 31,
+                            int(alpha * 256), W))
+    _blend_v(_main, prm, ins)
+
+
 def circle(x, y, r, col):
     display.set_pen(pen(col))
     vec.draw(Polygon().circle(int(x), int(y), int(r)))
@@ -353,14 +427,6 @@ def degrees(v, x, cy, size, col):
     return int(w + 2 * r + 5)
 
 
-def plural(n, word):
-    return "%d %s%s" % (n, word, "" if n == 1 else "s")
-
-
-def today_day(d):
-    return data.get("date", "")[:3] if d == "Today" else d[:3]
-
-
 # -- State ------------------------------------------------------------------------
 data = None
 fetched_ms = None
@@ -378,6 +444,10 @@ accum_jpg = None           # the radar rainfall totals page, drawn by the server
 accum_at = None
 fgs_png = None             # the statement's five day maps, drawn by the server
 fgs_png_id = None
+floods_png = None          # the flood warnings map, drawn by the server
+floods_at = None
+fc_jpg = None              # the four forecast rain maps, drawn by the server
+fc_at = None
 gauge_sort = 2             # the gauge table's order: 0 6 h, 1 12 h, 2 24 h
 OBS_PARAMS = ("temp", "wind", "gust", "vis")
 OBS_NAMES = ("Temp", "Wind", "Gusts", "Vis")
@@ -589,6 +659,30 @@ def fetch_fgsmap():
     res = get("/fgs/%d.png" % sid)
     if res and res[0] == 200:
         fgs_png, fgs_png_id = res[1], sid
+        content_rev += 1
+
+
+def fetch_floods():
+    """The flood warnings map, only when the warnings in force have changed."""
+    global floods_png, floods_at, content_rev
+    at = (data or {}).get("fl")
+    if not at or at == floods_at:
+        return
+    res = get("/floods.png")
+    if res and res[0] == 200:
+        floods_png, floods_at = res[1], at
+        content_rev += 1
+
+
+def fetch_forecast():
+    """The four forecast rain maps, only when the runs they come from change."""
+    global fc_jpg, fc_at, content_rev
+    at = (data or {}).get("fc")
+    if not at or at == fc_at:
+        return
+    res = get("/forecast.jpg")
+    if res and res[0] == 200:
+        fc_jpg, fc_at = res[1], at
         content_rev += 1
 
 
@@ -944,9 +1038,15 @@ def page_radar():
                 outlined(s, x0 + 1, cy - SB_UP, 14)
 
         def chip_(cx, cy, w, fill, ink, s, r=6):
-            if not panel_open:
+            if panel_open:
+                rect(cx, cy - 11, w, 22, fill, r)
+            elif _blend_v:
+                # Slightly see-through over the map (user request).
+                glass(cx - 1, cy - 12, w + 2, 24, EDGE_DARK, 0.35, r + 1)
+                glass(cx, cy - 11, w, 22, fill, 0.8, r)
+            else:
                 rect(cx - 1, cy - 12, w + 2, 24, EDGE_DARK, r + 1)
-            rect(cx, cy - 11, w, 22, fill, r)
+                rect(cx, cy - 11, w, 22, fill, r)
             text_mid(s, cx + w // 2, cy, 15, ink, 1)
 
         head_("Warnings", SB_FCY)
@@ -1009,105 +1109,6 @@ def radar_tap(x, y):
     return False
 
 
-# -- Page: Overview ----------------------------------------------------------------
-def calm_line():
-    f = data["floods"]
-    parts = []
-    if f["severe"]:
-        parts.append(plural(f["severe"], "severe flood warning"))
-    if f["warning"]:
-        parts.append(plural(f["warning"], "flood warning"))
-    if f["alert"]:
-        parts.append(plural(f["alert"], "flood alert"))
-    if data["met_n"]:
-        parts.append(plural(data["met_n"], "weather warning"))
-    return (", ".join(parts) + " in force") if parts else "Nothing in force across the UK"
-
-
-def banner(y, h=100):
-    """The most significant thing in force; on a quiet day, the briefing's
-    headline, which says what is coming."""
-    lead = data.get("lead")
-    if not lead:
-        card(M, y, CW, h)
-        ai = data.get("ai")
-        if ai:
-            text_mid("Briefing" + (", " + ai["t"] if ai.get("t") else ""), M + 18, y + 20, 14, BRAND5)
-            for i, ln in enumerate(wrap(ai["h"], 20, CW - 36, 2)):
-                text_mid(ln, M + 18, y + 48 + i * 27, 20, INK)
-        else:
-            circle(M + 44, y + h // 2, 26, GOOD)
-            tick(M + 44, y + h // 2 - 2, 12, WHITE, 5)
-            text_mid("No significant warnings", M + 86, y + 36, 24, INK)
-            text_mid(fit(calm_line(), 16, CW - 104), M + 86, y + 68, 16, MUTED)
-        return
-    lv = data.get("level") or "amber"
-    fill = LEVEL_FILL.get(lv, BAD)
-    ink = LEVEL_INK.get(lv, WHITE)
-    rect(M, y + 2, CW, h, SHADOW, 16)
-    rect(M, y, CW, h, fill, 16)
-    text_mid(fit(lead["l"], 23, CW - 36), M + 18, y + 24, 23, ink)
-    line2 = lead["w"] + (", " + lead["a"] if lead.get("a") else "")
-    text_mid(fit(line2, 17, CW - 36), M + 18, y + 54, 17, ink)
-    text_mid(fit(lead["t"], 16, CW - 36), M + 18, y + 80, 16, ink)
-
-
-def tile_floods(x, y, w, h):
-    card(x, y, w, h)
-    head(x, y, w, "Flood warnings")
-    f = data["floods"]
-    bw = (w - 36 - 16) // 3
-    for i, (key, label) in enumerate((("severe", "Severe"), ("warning", "Warning"), ("alert", "Alert"))):
-        bx = x + 18 + i * (bw + 8)
-        rect(bx, y + 48, bw, 44, SEV[key], 10)
-        text_mid(str(f[key]), bx + bw // 2, y + 70, 26, SEV_INK[key], 1)
-        text_mid(label, bx + bw // 2, y + 106, 14, MUTED, 1)
-
-
-def tile_met(x, y, w, h):
-    card(x, y, w, h)
-    head(x, y, w, "Weather warnings")
-    met = data.get("met") or []
-    if not met:
-        text_mid("None in force", x + 18, y + 66, 21, INK)
-        text_mid("Met Office", x + 18, y + 96, 15, MUTED)
-        return
-    counts = {}
-    for m in met:
-        counts[m["c"]] = counts.get(m["c"], 0) + 1
-    cx = x + 18
-    for c in ("red", "amber", "yellow"):
-        if c in counts:
-            circle(cx + 10, y + 66, 10, MET[c])
-            s = "%d %s" % (counts[c], c)
-            text_mid(s, cx + 27, y + 66, 19, INK)
-            cx += 40 + width(s, 19)
-    m = met[0]
-    text_mid(fit(m["h"] + ", " + m["a"], 15, w - 36), x + 18, y + 98, 15, BODY)
-
-
-def tile_fgs(x, y, w, h):
-    card(x, y, w, h)
-    g = data.get("fgs")
-    head(x, y, w, "Flood risk")
-    if not g:
-        text_mid("Unavailable", x + 18, y + 66, 18, MUTED)
-        return
-    days = g["days"] or [{"d": "", "r": g["r"], "t": 0}]
-    n = len(days)
-    bw = (w - 36 - (n - 1) * 6) // n
-    for i, dd in enumerate(days):
-        bx = x + 18 + i * (bw + 6)
-        rect(bx, y + 48, bw, 32, FGS[dd["r"]], 8)
-        text_mid(today_day(dd["d"]), bx + bw // 2, y + 64, 13, FGS_INK[dd["r"]], 1)
-    peak = max(dd["r"] for dd in days)
-    flat = all(dd["r"] == peak for dd in days)
-    s = FGS_NAME[peak] + (" all 5 days" if flat else " at peak")
-    if g.get("imp"):
-        s += ", " + g["imp"]
-    text_mid(fit(s, 15, w - 36), x + 18, y + 100, 15, BODY)
-
-
 def draw_png(buf, x, y):
     try:
         png.open_RAM(memoryview(buf))
@@ -1118,144 +1119,71 @@ def draw_png(buf, x, y):
         return False
 
 
-def tile_rivers(x, y, w, h):
-    card(x, y, w, h)
-    head(x, y, w, "Rivers")
-    rv = data.get("rivers")
-    if not rv:
-        text_mid("Unavailable", x + 18, y + 66, 17, MUTED)
-        return
-    counts = rv["n"]                     # catchments in each band, low to exceptional
-    high = sum(counts[3:])
-    low = sum(counts[:2])
-    total = sum(counts) or 1
-    text_mid(("%d above normal" % high) if high else "None above normal", x + 18, y + 56, 17, INK)
-    # One bar, a slice per band in its own colour, high on the right.
-    bx, bw, by = x + 18, w - 36, y + 74
-    rect(bx - 1, by - 1, bw + 2, 16, PALE, 5)
-    px = bx
-    for b in range(-2, 5):
-        n = counts[b + 2]
-        if not n:
-            continue
-        sw = max(3, bw * n // total)
-        sw = min(sw, bx + bw - px)
-        rect(px, by, sw, 14, 0xE2E8F0 if b == 0 else BAND_FILL[b], 0)   # normal: pale grey, not white
-        px += sw
-    text_mid("%d below" % low, bx, by + 30, 13, MUTED)
-    text_mid("%d catchments" % sum(counts), bx + bw, by + 30, 13, MUTED, 2)
-    top = rv.get("top") or []
-    if top and top[0].get("b") is not None and top[0]["b"] >= 1 and h > 128:
-        t = top[0]
-        circle(bx + 6, by + 54, 6, BAND_FILL[t["b"]])
-        text_mid(fit("Highest: " + t["n"], 14, bw - 18), bx + 18, by + 54, 14, BODY)
-
-
-def overview_boxes():
-    """Each part of the Overview and the page it opens: (x, y, w, h, page fn)."""
-    tw = (CW - 12) // 2
-    th = 128
-    y1 = TOP + 100 + 12
-    y2 = y1 + th + 12
-    lead = data.get("lead") if data else None
-    goes = page_briefing
-    if lead:
-        goes = page_outlook if (data.get("level") in MET) else page_warnings
-    return ((M, TOP, CW, 100, goes),
-            (M, y1, tw, th, page_warnings), (M + tw + 12, y1, tw, th, page_outlook),
-            (M, y2, tw, BOTTOM - y2, page_outlook), (M + tw + 12, y2, tw, BOTTOM - y2, page_rivers))
-
-
-def overview_tap(x, y):
-    for bx, by, bw, bh, fn in overview_boxes():
-        if bx <= x <= bx + bw and by <= y <= by + bh:
-            return DRAW.index(fn)
-    return None
-
-
-def page_overview():
-    frame(title_of(page_overview))
-    banner(TOP)
-    b = overview_boxes()
-    tile_floods(*b[1][:4])
-    tile_met(*b[2][:4])
-    tile_fgs(*b[3][:4])
-    tile_rivers(*b[4][:4])
-    finish()
-
-
 # -- Page: Flood warnings ----------------------------------------------------------
-LEVEL_WORD = {"severe": "Severe flood warning", "warning": "Flood warning", "alert": "Flood alert"}
+
+
+FMAP_W = 224                # the map's width (the server draws it 224 x 378)
 
 
 def page_warnings():
+    """A map of every flood warning in force (a dot each, by severity) with
+    the counts, the nations and the past week beside it, kept short."""
     frame(title_of(page_warnings))
+    if floods_png:
+        draw_png(floods_png, M, TOP)
+    else:
+        card(M, TOP, FMAP_W, BOTTOM - TOP)
+        text_mid("Map loading", M + FMAP_W // 2, TOP + 180, 16, MUTED, 1)
+    x = M + FMAP_W + 10
+    w = W - M - x
+    f = data["floods"]
+
+    # In force: one row per level, the count in its colour.
     y = TOP
-    h1 = 148
-    card(M, y, CW, h1)
-    head(M, y, CW, "By nation")
-    cols = ((M + CW - 204, "Severe", "severe"), (M + CW - 124, "Warning", "warning"),
-            (M + CW - 44, "Alert", "alert"))
-    for cx, label, _k in cols:
-        text_mid(label, cx, y + 24, 14, MUTED, 1)
-    ry = y + 56
-    for nation, n in data["floods"]["by"]:
-        text_mid(nation, M + 18, ry + 13, 18, INK)
-        for i, (cx, _l, key) in enumerate(cols):
-            if n is None:
-                text_mid("-", cx, ry + 13, 18, MUTED, 1)
-            elif n[i]:
-                rect(cx - 22, ry, 44, 26, SEV[key], 8)
-                text_mid(str(n[i]), cx, ry + 13, 17, SEV_INK[key], 1)
-            else:
-                text_mid("0", cx, ry + 13, 17, PALE, 1)
-        ry += 30
+    h1 = 136
+    card(x, y, w, h1)
+    text_mid("In force", x + 14, y + 20, 15, MUTED)
+    for i, (key, label) in enumerate((("severe", "Severe"), ("warning", "Warnings"), ("alert", "Alerts"))):
+        ry = y + 50 + i * 30
+        rect(x + 14, ry - 12, 44, 24, SEV[key], 8)
+        text_mid(str(f[key]), x + 36, ry, 17, SEV_INK[key], 1)
+        text_mid(label, x + 68, ry, 17, INK)
 
-    # What is in force, most serious first.
-    y += h1 + 12
-    hw = 112
-    h2 = BOTTOM - y - hw - 12
-    rank = {"severe": 0, "warning": 1, "alert": 2}
-    evs = [e for e in data.get("events") or [] if e[1] in rank]
-    evs.sort(key=lambda e: rank[e[1]])
-    card(M, y, CW, h2)
-    head(M, y, CW, "In force", ("%d" % len(evs)) if evs else None)
-    ry = y + 46
-    end = y + h2 - 10
-    if not evs:
-        text_mid("No flood warnings or alerts in force", M + 18, ry + 14, 17, BODY)
-    # Two lines a warning while they fit, then one, then "and n more".
-    two = len(evs) * 48 <= end - ry
-    for i, e in enumerate(evs):
-        words = e[2].split(": ", 1)[-1]
-        lines = wrap(words, 16, CW - 54, 2) if two else [fit(words, 16, CW - 54)]
-        need = len(lines) * 21 + 6
-        if ry + need > end - (0 if i == len(evs) - 1 else 22):
-            text_mid("and %d more" % (len(evs) - i), M + 36, ry + 11, 14, MUTED)
-            break
-        rect(M + 18, ry + 2, 8, need - 8, SEV[e[1]], 4)
-        for j, ln in enumerate(lines):
-            text_mid(ln, M + 36, ry + 11 + j * 21, 16, INK)
-        ry += need
+    # By nation: the three counts in a line, zeros faint.
+    y += h1 + 10
+    h2 = 118
+    card(x, y, w, h2)
+    text_mid("By nation", x + 14, y + 20, 15, MUTED)
+    cols = (x + w - 98, x + w - 62, x + w - 26)
+    for i, k in enumerate(("severe", "warning", "alert")):
+        circle(cols[i], y + 20, 6, SEV[k])
+    ry = y + 48
+    for nation, n in f["by"]:
+        text_mid(nation, x + 14, ry, 16, INK)
+        for i, cx in enumerate(cols):
+            v = "-" if n is None else str(n[i])
+            text_mid(v, cx, ry, 16, INK if n and n[i] else PALE, 1)
+        ry += 26
 
-    # The past week.
-    y += h2 + 12
-    card(M, y, CW, hw)
+    # The past week, as a small chart.
+    y += h2 + 10
+    h3 = BOTTOM - y
+    card(x, y, w, h3)
     ch = data.get("changes") or {}
-    head(M, y, CW, "Past 7 days", "Last day: %d new, %d ended" % (ch.get("issued", 0), ch.get("lifted", 0)))
+    text_mid("Past 7 days", x + 14, y + 20, 15, MUTED)
     wk = data.get("week")
-    if wk:
-        gx, gy, gw, gh = M + 18, y + 46, CW - 36, hw - 76
+    if wk and h3 > 70:
+        gx, gy, gw, gh = x + 14, y + 38, w - 28, h3 - 72
         peak = max(max(wk["a"]), max(wk["w"]), 4)
         rect(gx, gy + gh, gw, 1, LINE)
         n = len(wk["a"])
         for vals, col in ((wk["a"], SEV["alert"]), (wk["w"], SEV["warning"])):
             pts = [(gx + gw * i // (n - 1), gy + gh - gh * v // peak) for i, v in enumerate(vals)]
             for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-                line(x0, y0, x1, y1, col, 3)
-        text_mid("Alerts %d" % wk["a"][-1], gx, gy + gh + 15, 14, 0x9A6B00)
-        text_mid("Warnings %d" % wk["w"][-1], gx + 96, gy + gh + 15, 14, SEV["warning"])
-        text_mid("Peak %d" % peak, gx + gw, gy + gh + 15, 14, MUTED, 2)
+                line(x0, y0, x1, y1, col, 2)
+        text_mid("Peak %d" % peak, gx + gw, y + 20, 13, MUTED, 2)
+    text_mid(fit("Last day: %d new, %d ended" % (ch.get("issued", 0), ch.get("lifted", 0)), 13, w - 28),
+             x + 14, y + h3 - 16, 13, MUTED)
     finish()
 
 
@@ -1655,79 +1583,48 @@ def page_weather():
     gusts = data.get("gusts") or []
 
     # What the models say, in two lines.
-    h0 = 66
+    h0 = 62
     card(M, y, CW, h0)
     lines = forecast_lines(rain, gusts)
     if not lines:
         text_mid("Model forecasts not available yet", M + 18, y + h0 // 2, 16, MUTED)
     for i, (col, ln) in enumerate(lines[:2]):
-        cy = y + 20 + i * 26
+        cy = y + 19 + i * 25
         circle(M + 24, cy, 5, col)
         text_mid(fit(ln, 16, CW - 50), M + 38, cy, 16, INK)
 
-    y += h0 + 10
-    h1 = 142
-    card(M, y, CW, h1)
-    head(M, y, CW, "Forecast rain", "mm, wettest region")
-    if rain:
-        n = len(rain)
-        colw = (CW - 36) // n
-        topv = max(10, max((r["hi"] or 0) for r in rain))
-        base = y + 104
-        bh = 40
-        for i, r in enumerate(rain):
-            cx = M + 18 + i * colw + colw // 2
-            lo, hi = r["lo"] or 0, r["hi"] or 0
-            hh = max(3, int(bh * hi / topv))
-            lh = max(3, int(bh * lo / topv))
-            rect(cx - 15, base - hh, 30, hh, BRAND3, 5)
-            rect(cx - 15, base - lh, 30, lh, BRAND5, 5)
-            v = ("%d" % round(hi)) if round(lo) == round(hi) else ("%d-%d" % (round(lo), round(hi)))
-            text_mid(v, cx, base - hh - 12, 15, INK, 1)
-            text_mid(r["d"], cx, base + 14, 14, INK, 1)
-            text_mid(fit(r["r"], 11, colw - 6), cx, base + 29, 11, MUTED, 1)
+    # Forecast rain for four days: UKV for the first two, ECMWF after
+    # (drawn by the server, 452 x 228, the rainfall page's colours).
+    y += h0 + 8
+    if fc_jpg:
+        try:
+            jpeg.open_RAM(memoryview(fc_jpg))
+            jpeg.decode(M, y, jpegdec.JPEG_SCALE_FULL)
+        except Exception as e:
+            print("forecast", e)
     else:
-        text_mid("Not available yet", M + 18, y + 80, 16, MUTED)
+        card(M, y, CW, 228)
+        text_mid("Forecast maps loading", M + 18, y + 114, 16, MUTED)
 
-    y += h1 + 10
-    h2 = 84
+    # Gusts, one line: the highest in any region each day.
+    y += 228 + 8
+    h2 = BOTTOM - y
     card(M, y, CW, h2)
-    head(M, y, CW, "Forecast gusts", "mph, any region")
+    text_mid("Gusts", M + 16, y + h2 // 2 - 8, 15, INK)
+    text_mid("mph", M + 16, y + h2 // 2 + 10, 12, MUTED)
     if gusts:
         n = len(gusts)
-        colw = (CW - 36) // n
+        x0 = M + 70
+        colw = (W - M - 12 - x0) // n
         for i, gg in enumerate(gusts):
-            cx = M + 18 + i * colw + colw // 2
+            cx = x0 + i * colw + colw // 2
             hi, lo = gg["hi"], gg["lo"]
             col = BAD if (hi or 0) >= 70 else 0xC26100 if (hi or 0) >= 55 else INK
-            s = "-" if hi is None else (str(hi) if lo == hi else "%d-%d" % (lo, hi))
-            text_mid(s, cx, y + 50, 18, col, 1)
-            text_mid(gg["d"], cx, y + 70, 13, MUTED, 1)
+            s_ = "-" if hi is None else (str(hi) if lo == hi else "%d-%d" % (lo, hi))
+            text_mid(s_, cx, y + h2 // 2 - 8, 16, col, 1)
+            text_mid(gg["d"], cx, y + h2 // 2 + 11, 12, MUTED, 1)
     else:
-        text_mid("Not available yet", M + 18, y + 56, 16, MUTED)
-    text_mid("Ranges are the spread between the models (UKV, ECMWF, Met Office Global, GFS)",
-             M + CW // 2, y + h2 + 12, 11, MUTED, 1)
-
-    # Measured, not forecast: kept apart and labelled so.
-    y += h2 + 24
-    h3 = BOTTOM - y
-    rect(M, y, CW, h3, 0xEEF2F6, 14)
-    text_mid("Observed, last 24 hours", M + 14, y + 13, 12, MUTED)
-    ext = data.get("ext") or {}
-    third = (CW - 28) // 3
-    for i, (k, label) in enumerate((("gust", "Gust"), ("hot", "Warmest"), ("cold", "Coldest"))):
-        x = M + 14 + i * third
-        e = ext.get(k)
-        if not e:
-            text_mid(label + " -", x, y + 30, 13, MUTED)
-            continue
-        if k == "gust":
-            val = "%d mph" % e["v"]
-            text_mid(val, x, y + 30, 14, INK)
-            vw = width(val, 14)
-        else:
-            vw = degrees(float(e["v"]), x, y + 30, 14, INK) or 34
-        text_mid(fit(e["n"], 11, third - vw - 12), x + vw + 5, y + 31, 11, MUTED)
+        text_mid("Not available yet", M + 70, y + h2 // 2, 15, MUTED)
     finish()
 
 
@@ -1813,7 +1710,7 @@ def settings_tap(x, y):
     return False
 
 
-DRAW = (page_radar, page_obs, page_gauges, page_overview, page_warnings, page_outlook, page_briefing, page_briefing2, page_rivers,
+DRAW = (page_radar, page_obs, page_gauges, page_warnings, page_outlook, page_briefing, page_briefing2, page_rivers,
         page_rainfall, page_thresholds, page_weather, page_settings)
 
 
@@ -1902,6 +1799,9 @@ def worst_level():
     return best
 
 
+_led_now = None
+
+
 def leds(nowms):
     rgb, k = None, 0
     if SET["leds"]:
@@ -1909,15 +1809,17 @@ def leds(nowms):
             rgb = LED_RGB.get(toast[0], (255, 0, 0))
             k = 1.0 if (nowms // 250) % 2 == 0 else 0.0
         else:
-            lv = worst_level()
-            rgb = LED_RGB.get(lv)
+            # Steady, never pulsing (user request): only a new warning flashes.
+            rgb = LED_RGB.get(worst_level())
             k = 0.18
-            if RANK.get(lv, 0) >= 3:
-                k = 0.12 + 0.2 * (0.5 + 0.5 * math.sin(nowms / 600))
     if not rgb:
         rgb, k = (0, 0, 0), 0
-    for i in range(7):
-        presto.set_led_rgb(i, int(rgb[0] * k), int(rgb[1] * k), int(rgb[2] * k))
+    want = (int(rgb[0] * k), int(rgb[1] * k), int(rgb[2] * k))
+    global _led_now
+    if want != _led_now:
+        _led_now = want
+        for i in range(7):
+            presto.set_led_rgb(i, *want)
 
 
 _backlight = None
@@ -2015,6 +1917,8 @@ def run():
     fetch_radar(show=True)
     fetch_rivers()
     fetch_accum()
+    fetch_floods()
+    fetch_forecast()
     fetch_obs()
     draw()
     nowms = time.ticks_ms()
@@ -2058,8 +1962,6 @@ def run():
                 pass
             elif DRAW[page] is page_obs and obs_tap(x, y):
                 pass
-            elif DRAW[page] is page_overview and overview_tap(x, y) is not None:
-                page = overview_tap(x, y)
             else:
                 page = step_page(page, 1 if x > W // 3 else -1)
             if DRAW[page] is page_thresholds:
@@ -2098,6 +2000,8 @@ def run():
                 fetch_radar()
             fetch_rivers()
             fetch_accum()
+            fetch_floods()
+            fetch_forecast()
             fetch_fgsmap()
             fetch_obs()
             fetch_obs()
@@ -2122,7 +2026,7 @@ def run():
             draw_ms[kind] = (draw_ms[kind] * 3 + time.ticks_diff(shown, t0)) // 4
             if last:
                 next_step = time.ticks_add(shown, DWELL_MS[SET["speed"]] - draw_ms[0])
-                prerender(1)        # the Overview, in the pause on the latest frame
+                prerender(1)        # the next page, in the pause on the latest frame
             else:
                 nxt = radar_frames[(radar_idx + 1) % len(radar_frames)]
                 slow = any(f.get("slot") is None for f in radar_frames)

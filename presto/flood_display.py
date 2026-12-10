@@ -18,8 +18,7 @@
 # drawn are kept, and downloads wait until nobody is touching the screen.
 #
 # The rear LEDs glow steadily in the colour of the most serious warning in
-# force, and flash for 30 seconds only when a new warning arrives (or one is
-# raised), with a banner on screen saying what it is.
+# force without flashing; a quiet banner on screen notes new arrivals.
 #
 # Body text is set in the firmware's Roboto, and page headers in Outfit from
 # Outfit-Medium.af on the board (falling back to Roboto if missing).
@@ -61,10 +60,10 @@ CHOICES = (
     ("speed", "Loop speed", (("Slow", 0), ("Normal", 1), ("Fast", 2))),
     ("hours", "Loop length", (("90 min", 6), ("3 hours", 12), ("6 hours", 24))),
     ("kind", "Radar map", (("Satellite", "combined"), ("Map", "radar"))),
-    ("leds", "Lights", (("Off", 0), ("Glow", 1), ("Flash", 2), ("Flash all", 3))),
+    ("leds", "Lights", (("Off", 0), ("Glow", 1))),
     ("idle", "When idle", (("Radar", 0), ("Stay", 1), ("Cycle", 2))),
 )
-DEFAULTS = {"bright": 60, "night": 1, "speed": 1, "hours": 12, "kind": "combined", "leds": 2, "idle": 0}
+DEFAULTS = {"bright": 60, "night": 1, "speed": 1, "hours": 12, "kind": "combined", "leds": 1, "idle": 0}
 STEP_MS = (520, 300, 160)
 # The loop: every 15-minute frame for 90 minutes, 3 or 6 hours (6, 12 or 24
 # frames). A decoded frame is 450 KB in one block; the newest MAX_FRAMES are
@@ -831,23 +830,23 @@ def th_unseen():
 
 
 def check_new():
-    """Compare the warnings in force with the last fetch; flash for new ones."""
+    """Compare the warnings in force with the last fetch; note new ones on screen."""
     global known, toast, th_known
     events = data.get("events") or []
     keys = set(e[0] for e in events)
-    if known is not None and SET["leds"] >= 2:
-        fresh = [e for e in events if e[0] not in known and (SET["leds"] == 3 or e[1] != "alert")]
+    if known is not None:
+        fresh = [e for e in events if e[0] not in known and e[1] != "alert"]
         if fresh:
             fresh.sort(key=lambda e: -RANK.get(e[1], 0))
             top = fresh[0]
             words = top[2] if len(fresh) == 1 else "%s, and %d more" % (top[2], len(fresh) - 1)
             toast = (top[1], words, time.ticks_add(time.ticks_ms(), FLASH_S * 1000))
     known = keys
-    # A gauge newly over a rain threshold flashes too (not after a restart:
-    # th_known starts empty, and the bell carries anything not yet seen).
+    # A gauge newly over a rain threshold gets an on-screen banner too (not
+    # after a restart: th_known starts empty, and the bell marks unseen ones).
     th = data.get("th") or []
     tkeys = set(r[0] for r in th)
-    if th_known is not None and SET["leds"] >= 2:
+    if th_known is not None:
         fresh = [r for r in th if r[0] not in th_known and r[0] not in th_seen]
         if fresh and not toast_on():
             fresh.sort(key=lambda r: 0 if r[1] == "extreme" else 1)
@@ -1828,18 +1827,8 @@ _led_now = None
 
 
 def leds(nowms):
-    rgb, k = None, 0
-    if SET["leds"]:
-        if toast_on():
-            rgb = LED_RGB.get(toast[0], (255, 0, 0))
-            k = 1.0 if (nowms // 250) % 2 == 0 else 0.0
-        else:
-            # Steady, never pulsing (user request): only a new warning flashes.
-            rgb = LED_RGB.get(worst_level())
-            k = 0.18
-    if not rgb:
-        rgb, k = (0, 0, 0), 0
-    want = (int(rgb[0] * k), int(rgb[1] * k), int(rgb[2] * k))
+    rgb = LED_RGB.get(worst_level()) if SET["leds"] else None
+    want = (int(rgb[0] * 0.18), int(rgb[1] * 0.18), int(rgb[2] * 0.18)) if rgb else (0, 0, 0)
     global _led_now
     if want != _led_now:
         _led_now = want

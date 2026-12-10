@@ -25,7 +25,59 @@ import struct
 import sys
 
 CHARS = [c for c in range(32, 127)]
-QUALITY = 5          # the "medium" quality: area below which a point is dropped
+QUALITY = 1.0        # Visvalingam-Whyatt area threshold in scaled coords
+
+
+def _winding(x, y, cs):
+    w = 0
+    for c in cs:
+        n = len(c)
+        for i in range(n):
+            x1, y1 = c[i]
+            x2, y2 = c[(i + 1) % n]
+            if y1 <= y:
+                if y2 > y and (x2 - x1) * (y - y1) - (x - x1) * (y2 - y1) > 0:
+                    w += 1
+            elif y2 <= y and (x2 - x1) * (y - y1) - (x - x1) * (y2 - y1) < 0:
+                w -= 1
+    return w
+
+
+def _resolve_overlaps(contours):
+    """Merge overlapping contours (variable/GF fonts) using non-zero winding
+    so PicoVector's even-odd fill never punches stencil holes at joints."""
+    if not contours:
+        return contours
+    try:
+        from shapely.geometry import LineString, MultiPolygon
+        from shapely.ops import polygonize, unary_union
+    except ImportError:
+        return contours
+    segs = []
+    for c in contours:
+        if len(c) < 3:
+            continue
+        for i in range(len(c)):
+            a, b = c[i], c[(i + 1) % len(c)]
+            if abs(a[0] - b[0]) > 1e-6 or abs(a[1] - b[1]) > 1e-6:
+                segs.append((a, b))
+    ml = unary_union([LineString([a, b]) for a, b in segs])
+    kept = [f for f in polygonize(ml)
+            if _winding(f.representative_point().x, f.representative_point().y, contours) != 0]
+    if not kept:
+        return contours
+    u = unary_union(kept)
+    polys = list(u.geoms) if isinstance(u, MultiPolygon) else [u]
+    out = []
+    for p in polys:
+        ext = simplify([(int(round(x)), int(round(y))) for x, y in p.exterior.coords[:-1]], QUALITY)
+        if len(ext) >= 3:
+            out.append(ext)
+        for hole in p.interiors:
+            hl = simplify([(int(round(x)), int(round(y))) for x, y in hole.coords[:-1]], QUALITY)
+            if len(hl) >= 3:
+                out.append(hl)
+    return out
 
 
 def face_scale(face):
@@ -78,8 +130,12 @@ def glyph(face, cp, k):
     o = g.outline
     start = 0
     for end in o.contours:
-        pts = [(round(x * k), round(-y * k)) for x, y in o.points[start:end + 1]]
+        pts = [(x * k, -y * k) for x, y in o.points[start:end + 1]]
         tags = list(o.tags[start:end + 1])
+        # Rotate so the contour begins on an on-curve point (or implied midpoint).
+        if not (tags[0] & 1):
+            pts.insert(0, ((pts[-1][0] + pts[0][0]) / 2, (pts[-1][1] + pts[0][1]) / 2))
+            tags.insert(0, 1)
         pts.append(pts[0])
         tags.append(tags[0])
         contour = []
@@ -87,34 +143,26 @@ def glyph(face, cp, k):
             seg_start = pts.pop(0)
             tags.pop(0)
             ctrl = []
-            if tags[0]:
-                while tags[0] & 1 == 0:
-                    ctrl.append(pts.pop(0))
-                    tags.pop(0)
-            # An off-curve point first means a run of conic controls: FreeType
-            # puts an implied on-curve point between each pair.
-            if not tags[0] & 1:
-                ctrl = []
-                while not tags[0] & 1:
-                    ctrl.append(pts.pop(0))
-                    tags.pop(0)
+            while tags and not (tags[0] & 1):
+                ctrl.append(pts.pop(0))
+                tags.pop(0)
             seg_end = pts[0]
             if ctrl:
-                # Split a run of conic controls at their midpoints.
                 ons = [seg_start]
                 for a, b in zip(ctrl, ctrl[1:]):
                     ons.append(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
                 ons.append(seg_end)
                 for i, c in enumerate(ctrl):
                     s, e = ons[i], ons[i + 1]
-                    n = 3
+                    n = 5
                     coords = [bezier(j / n, [s, c, e]) for j in range(n)] + [e]
                     for p in simplify(coords, QUALITY)[:-1]:
-                        contour.append((int(p[0]), int(p[1])))
+                        contour.append((p[0], p[1]))
             else:
                 contour.append(seg_start)
         out['contours'].append(contour)
         start = end + 1
+    out['contours'] = _resolve_overlaps(out['contours'])
     return out
 
 

@@ -1012,14 +1012,14 @@ def page_radar():
     if radar_frames:
         f = radar_frames[radar_idx]
         n = len(radar_frames)
-        cy = M + 48
-        bw = 104
-        ts_w = max(width("%s%s:00" % (d, d), 15) for d in "0123456789")
+        cy = M + 49
+        bw = 80
+        ts_w = max(width("%s%s:00" % (d, d), 28) for d in "0123456789")
         bx = W - M - 2 - ts_w - 8 - bw
         rect(bx - 1, cy - 3, bw + 2, 7, EDGE_DARK, 3)
         rect(bx, cy - 2, bw, 5, 0x343A40, 2)
         rect(bx, cy - 2, max(6, bw * (radar_idx + 1) // n), 5, LOOP_BAR, 2)
-        outlined(f["t"], W - M - 2, cy, 15, align=2)
+        outlined(f["t"], W - M - 2, cy, 28, align=2)
 
     if radar_loading and radar_frames:
         outlined(radar_loading, W - M - 2, M + 96, 14, align=2)

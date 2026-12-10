@@ -897,14 +897,17 @@ def frame(title):
 
 
 def header(title):
-    """The top bar: clock, date, page title and how fresh the data is."""
+    """The top bar: clock, date, page title (larger, top-right) with smaller
+    freshness dot and time to its left."""
     rect(0, 0, W, 62, NAVY)
     clock = clock_text()
     text_mid(clock, M + 2, 31, 34, WHITE)
     cx = M + 12 + width(clock, 34)
+    left_end = cx
     if data:
         global bell_hit
-        text_mid(data.get("date", ""), cx, 22, 15, WHITE)
+        date_s = data.get("date", "")
+        text_mid(date_s, cx, 22, 15, WHITE)
         zone = data.get("zone", "")
         text_mid(zone, cx, 42, 13, PALE)
         bx = cx + width(zone, 13) + 16
@@ -913,10 +916,15 @@ def header(title):
             circle(bx, 42, 11, col)
         bell(bx, 41, 5, NAVY if col else PALE)
         bell_hit = (bx - 22, 26, bx + 22, 62)
-    text_mid(fit(title, 24, 230, vec_head), W - M, 20, 24, WHITE, 2, vec_head)
+        left_end = max(cx + width(date_s, 15), bx + 11)
     col, words = status()
-    text_mid(words, W - M, 45, 18, WHITE, 2)
-    circle(W - M - width(words, 18) - 12, 45, 7, col)
+    sw = width(words, 14)
+    max_tw = max(120, W - M - left_end - sw - 34)
+    t_str = fit(title, 30, max_tw, vec_head)
+    text_mid(t_str, W - M, 31, 30, WHITE, 2, vec_head)
+    sx = W - M - width(t_str, 30, vec_head) - 12
+    text_mid(words, sx, 31, 14, PALE if col == GOOD else WHITE, 2)
+    circle(sx - sw - 10, 31, 5, col)
 
 
 def bell(cx, cy, r, col, edge=None):

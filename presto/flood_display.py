@@ -1007,17 +1007,19 @@ def page_radar():
             bell(bx, by - 1, 7, WHITE, EDGE_DARK)
         bell_hit = (0, by - 22, bx + 28, by + 22)
 
-    # Where the frame is in the loop (its time is drawn on it by the server).
+    # Where the frame is in the loop: shorter bar + timestamp underneath
+    # "Radar & Sat" (fixed timestamp slot width so the bar never jumps).
     if radar_frames:
         f = radar_frames[radar_idx]
-        latest = radar_idx == len(radar_frames) - 1
-        outlined("Latest" if latest else f["d"], W - M - 2, M + 50, 15, align=2)
         n = len(radar_frames)
-        bw = 160
-        bx = W - M - bw
-        rect(bx - 1, M + 64, bw + 2, 7, EDGE_DARK, 3)
-        rect(bx, M + 65, bw, 5, 0x343A40, 2)
-        rect(bx, M + 65, max(6, bw * (radar_idx + 1) // n), 5, LOOP_BAR, 2)
+        cy = M + 48
+        bw = 104
+        ts_w = max(width("%s%s:00" % (d, d), 15) for d in "0123456789")
+        bx = W - M - 2 - ts_w - 8 - bw
+        rect(bx - 1, cy - 3, bw + 2, 7, EDGE_DARK, 3)
+        rect(bx, cy - 2, bw, 5, 0x343A40, 2)
+        rect(bx, cy - 2, max(6, bw * (radar_idx + 1) // n), 5, LOOP_BAR, 2)
+        outlined(f["t"], W - M - 2, cy, 15, align=2)
 
     if radar_loading and radar_frames:
         outlined(radar_loading, W - M - 2, M + 96, 14, align=2)

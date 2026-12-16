@@ -19,8 +19,11 @@ Outlook, Briefing, Rivers, Radar accum, Forecast (three days of forecast
 rain: UKV for the first two, ECMWF after) and Settings. Tap the left third to go back, or the
 top bar to go home.
 
-The rear lights glow steadily in the colour of the most serious warning in force,
-and flash only when a new warning arrives or one is raised.
+The rear lights glow steadily in the colour of the most serious warning in force;
+they never flash. A new or raised warning, or a rain gauge newly over a heavy or
+extreme threshold, gets a banner on screen for 30 seconds instead. An amber bell in
+the top bar marks threshold crossings you have not yet looked at; tap it to open the
+Thresholds page.
 
 Page headers are set in [Outfit](https://github.com/Outfitio/Outfit-Fonts), from
 `Outfit-Medium.af` on the board (SIL Open Font Licence, see `presto/Outfit-OFL.txt`),
